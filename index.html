@@ -1,0 +1,675 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>汇报：ASSC&HSSC工作事项耗时分析看板</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif; background:#f8fafc; color:#334155; line-height:1.6; }
+.header { background: linear-gradient(135deg, #0f2b4a 0%, #1a3f63 40%, #1a3f63 60%, #0f2b4a 100%); color:#fff; padding:20px 36px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; box-shadow:0 4px 16px rgba(15,43,74,.15); }
+.header h1 { font-size:22px; font-weight:700; letter-spacing:.5px; }
+.header .meta { font-size:13px; opacity:.8; }
+.header .badge { background:rgba(255,255,255,.12); padding:5px 14px; border-radius:20px; font-size:12px; backdrop-filter:blur(4px); }
+.nav-tabs { display:flex; background:#fff; border-bottom:1px solid #e8ecf1; padding:0 36px; overflow-x:auto; position:sticky; top:0; z-index:100; box-shadow:0 1px 6px rgba(0,0,0,.04); }
+.nav-tab { padding:15px 26px; cursor:pointer; font-size:14px; font-weight:500; color:#64748b; border-bottom:2px solid transparent; white-space:nowrap; transition:all .2s; user-select:none; letter-spacing:.3px; }
+.nav-tab:hover { color:#2563eb; background:#f8fafd; }
+.nav-tab.active { color:#1e40af; font-weight:700; border-bottom-color:#2563eb; }
+.page { display:none; padding:24px 36px; max-width:1440px; margin:0 auto; }
+.page.active { display:block; animation:fadeIn .35s ease; }
+@keyframes fadeIn { from{opacity:0; transform:translateY(8px);} to{opacity:1; transform:translateY(0);} }
+.kpi-row { display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap:14px; margin-bottom:22px; }
+.kpi-card { background:#fff; border-radius:10px; padding:18px 22px; box-shadow:0 1px 4px rgba(0,0,0,.04), 0 2px 8px rgba(0,0,0,.03); border:1px solid #eef1f5; border-left:3px solid #2563eb; transition:all .25s; }
+.kpi-card:hover { transform:translateY(-2px); box-shadow:0 4px 16px rgba(37,99,235,.1); border-left-color:#1d4ed8; }
+.kpi-card.accent-green { border-left-color:#10b981; }
+.kpi-card.accent-amber { border-left-color:#f59e0b; }
+.kpi-card.accent-red { border-left-color:#ef4444; }
+.kpi-card.accent-blue { border-left-color:#3b82f6; }
+.kpi-card.accent-purple { border-left-color:#8b5cf6; }
+.kpi-label { font-size:12px; color:#94a3b8; margin-bottom:4px; letter-spacing:.5px; text-transform:uppercase; }
+.kpi-value { font-size:30px; font-weight:800; color:#1e3a5f; line-height:1.2; }
+.kpi-card.accent-green .kpi-value { color:#059669; }
+.kpi-card.accent-amber .kpi-value { color:#d97706; }
+.kpi-card.accent-red .kpi-value { color:#dc2626; }
+.kpi-card.accent-blue .kpi-value { color:#2563eb; }
+.kpi-card.accent-purple .kpi-value { color:#7c3aed; }
+.kpi-sub { font-size:11px; color:#94a3b8; margin-top:2px; }
+.section { background:#fff; border-radius:10px; padding:22px 26px; margin-bottom:18px; box-shadow:0 1px 4px rgba(0,0,0,.04); border:1px solid #eef1f5; }
+.section-title { font-size:17px; font-weight:700; color:#1e3a5f; margin-bottom:16px; padding-bottom:10px; border-bottom:1px solid #e2e8f0; display:flex; align-items:center; gap:8px; }
+.charts-row { display:grid; grid-template-columns: 1fr 1fr; gap:18px; margin-bottom:18px; }
+@media (max-width:900px) { .charts-row { grid-template-columns:1fr; } }
+.chart-box { background:#fafbfc; border-radius:10px; padding:18px; border:1px solid #eef1f5; }
+.chart-box h4 { font-size:14px; color:#475569; margin-bottom:12px; font-weight:600; }
+.chart-box canvas { max-height:300px; }
+.conclusion-box { background:#eff6ff; border-left:3px solid #2563eb; border-radius:0 8px 8px 0; padding:14px 18px; margin:18px 0; }
+.conclusion-box h4 { color:#1e3a5f; font-size:14px; margin-bottom:4px; }
+.conclusion-box p, .conclusion-box ul { font-size:13px; color:#475569; margin:0; }
+.conclusion-box li { margin:2px 0; }
+.conclusion-card { background:#fafcfd; border:1px solid #e8ecf1; border-radius:8px; padding:14px 18px; margin-top:14px; }
+.conclusion-card h5 { color:#1d4ed8; font-size:13px; margin-bottom:4px; }
+.conclusion-card p { font-size:13px; color:#475569; margin:0; line-height:1.7; }
+
+/* ===== 类别导航栏（右上）===== */
+.cat-nav-bar { background:#fff; border-radius:10px; padding:14px 18px; margin-bottom:18px; box-shadow:0 1px 4px rgba(0,0,0,.04); border:1px solid #eef1f5; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.cat-nav-label { font-size:11px; color:#94a3b8; text-transform:uppercase; letter-spacing:1px; white-space:nowrap; font-weight:600; }
+.cat-nav-tabs { display:flex; flex-wrap:wrap; gap:5px; flex:1; }
+.cat-nav-tab { padding:6px 14px; border-radius:8px; cursor:pointer; font-size:12px; font-weight:500; background:#f1f5f9; color:#64748b; border:1px solid #e2e8f0; transition:all .2s; user-select:none; white-space:nowrap; }
+.cat-nav-tab:hover { background:#e0e7ff; color:#2563eb; border-color:#c7d2fe; }
+.cat-nav-tab.active { background:#2563eb; color:#fff; border-color:#2563eb; }
+
+.sub-page { display:none; }
+.sub-page.active { display:block; animation:fadeIn .3s ease; }
+table { width:100%; border-collapse:collapse; font-size:12px; }
+thead th { background:#1e3a5f; color:#fff; padding:9px 12px; text-align:left; font-weight:600; font-size:11px; white-space:nowrap; position:sticky; top:0; letter-spacing:.3px; }
+thead th:first-child { border-radius:6px 0 0 0; }
+thead th:last-child { border-radius:0 6px 0 0; }
+tbody td { padding:8px 12px; border-bottom:1px solid #f1f5f9; }
+tbody tr:hover { background:#f0f7ff; }
+tbody tr:nth-child(even) { background:#fafcfd; }
+tbody tr:nth-child(even):hover { background:#f0f7ff; }
+.tag { display:inline-block; padding:2px 8px; border-radius:10px; font-size:10px; font-weight:600; letter-spacing:.2px; }
+.tag-high { background:#dcfce7; color:#166534; }
+.tag-mid { background:#fef9c3; color:#854d0e; }
+.tag-low { background:#fee2e2; color:#991b1b; }
+.tag-ai-high { background:#dcfce7; color:#14532d; }
+.tag-ai-mid { background:#fef9c3; color:#713f12; }
+.tag-ai-low { background:#fee2e2; color:#7f1d1d; }
+.scroll-table { max-height:400px; overflow-y:auto; border-radius:0 0 8px 8px; border:1px solid #e8ecf1; border-top:none; }
+.category-header { background:#f8fafc; font-weight:600; color:#2563eb; }
+.two-col { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+@media (max-width:900px) { .two-col { grid-template-columns:1fr; } }
+.wxs-card { background:#fff; border-radius:10px; border:1px solid #e8ecf1; margin-bottom:14px; overflow:hidden; box-shadow:0 1px 4px rgba(0,0,0,.03); }
+.wxs-card-header { background:#f1f5f9; padding:12px 18px; font-weight:700; color:#1e3a5f; font-size:14px; border-bottom:1px solid #e2e8f0; }
+.wxs-card-body { padding:16px; }
+.summary-grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:14px; margin:14px 0; }
+.summary-item { background:#fafcfd; border-radius:10px; padding:16px; border:1px solid #e8ecf1; transition:all .2s; }
+.summary-item:hover { border-color:#c7d2fe; box-shadow:0 2px 8px rgba(37,99,235,.06); }
+.summary-item h5 { font-size:13px; color:#1e3a5f; margin-bottom:6px; }
+.summary-item p { font-size:13px; color:#475569; line-height:1.7; }
+.exec-highlight { background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:22px 28px; margin:18px 0; }
+.exec-highlight h3 { color:#1e3a5f; font-size:16px; margin-bottom:10px; }
+.exec-highlight ul { list-style:none; padding:0; }
+.exec-highlight li { padding:7px 0; border-bottom:1px solid #f1f5f9; font-size:13px; color:#475569; display:flex; align-items:flex-start; gap:8px; }
+.exec-highlight li::before { content:'▸'; color:#2563eb; font-weight:bold; flex-shrink:0; }
+.exec-highlight li:last-child { border-bottom:none; }
+.data-note { font-size:10px; color:#94a3b8; font-style:italic; margin-top:3px; }
+
+/* ===== 左右半包围布局 ===== */
+.page-layout { display:flex; gap:22px; align-items:flex-start; }
+.page-sidebar { width:340px; flex-shrink:0; position:sticky; top:68px; background:#f4f7fb; border-radius:12px; padding:20px 22px; border:1px solid #e2e8f0; box-shadow:0 2px 8px rgba(0,0,0,.04); }
+.page-sidebar .kpi-row { grid-template-columns:1fr 1fr; gap:10px; }
+.page-sidebar .kpi-card { padding:14px 16px; }
+.page-sidebar .kpi-value { font-size:26px; }
+.page-main { flex:1; min-width:0; }
+.page-main .section:first-child { margin-top:0; }
+@media (max-width:1100px) {
+  .page-layout { flex-direction:column; }
+  .page-sidebar { width:100%; position:static; }
+  .page-sidebar .kpi-row { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+}
+/* Sidebar 内部区块 */
+.sidebar-block { margin-bottom:16px; }
+.sidebar-block:last-child { margin-bottom:0; }
+.sidebar-label { font-size:11px; color:#94a3b8; text-transform:uppercase; letter-spacing:1px; margin-bottom:6px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <h1>📊 汇报：ASSC&HSSC工作事项耗时分析看板</h1>
+    <div class="meta">ASSC · HSSC ｜ 数据截至 2026-06-17</div>
+  </div>
+</div>
+
+<div class="nav-tabs" id="navTabs">
+  <div class="nav-tab active" data-page="overview">📋 总览</div>
+  <div class="nav-tab" data-page="assc">🏢 ASSC 行政共享</div>
+  <div class="nav-tab" data-page="hssc">👥 HSSC 人力共享</div>
+  <div class="nav-tab" data-page="ai">🤖 AI提效分析</div>
+</div>
+
+<!-- ==================== 总览页 ==================== -->
+<div class="page active" id="page-overview">
+  <div class="page-layout">
+    <div class="page-sidebar">
+      <div class="sidebar-block">
+        <div class="sidebar-label">关键指标</div>
+        <div class="kpi-row">
+          <div class="kpi-card"><div class="kpi-label">月均总耗时</div><div class="kpi-value">2,600<span style="font-size:14px;font-weight:500;"> h+</span></div><div class="kpi-sub">合计</div></div>
+          <div class="kpi-card accent-green"><div class="kpi-label">✅ 高度可行</div><div class="kpi-value">~65<span style="font-size:13px;"> 项</span></div><div class="kpi-sub">~1,550 h/月</div></div>
+          <div class="kpi-card accent-amber"><div class="kpi-label">⚠️ 部分可行</div><div class="kpi-value">~60<span style="font-size:13px;"> 项</span></div><div class="kpi-sub">~750 h/月</div></div>
+          <div class="kpi-card accent-red"><div class="kpi-label">❌ 不可行</div><div class="kpi-value">~12<span style="font-size:13px;"> 项</span></div><div class="kpi-sub">~300 h/月</div></div>
+        </div>
+      </div>
+      <div class="sidebar-block">
+        <div class="sidebar-label">总览结论</div>
+        <div class="exec-highlight" style="margin:0; padding:16px 18px;">
+          <h3 style="font-size:14px;">🔑 Executive Summary</h3>
+          <ul>
+            <li style="font-size:12px;"><strong>体量庞大：</strong>两大SSC月均耗时超2,600h，HSSC占约80%，<em>海外薪酬</em>单项635h为最大类别。</li>
+            <li style="font-size:12px;"><strong>AI空间显著：</strong>60%工作属数据处理类，薪酬核算（~1,000h/月）、报表制作（~500h/月）、数据看板（~215h/月）为三大核心提效方向。</li>
+            <li style="font-size:12px;"><strong>建议优先级：</strong>①薪酬核算自动化 → ②报表/看板AI生成 → ③劳务报账模板化 → ④服务台AI知识库分流</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="page-main">
+      <div class="charts-row">
+        <div class="chart-box"><h4>ASSC vs HSSC 耗时占比</h4><canvas id="chartPie"></canvas></div>
+        <div class="chart-box"><h4>Top 10 耗时类别排名</h4><canvas id="chartBar"></canvas></div>
+      </div>
+      <div class="charts-row">
+        <div class="chart-box"><h4>AI提效可行性分布（按评估等级）</h4><canvas id="chartAiDonut"></canvas></div>
+        <div class="chart-box"><h4>AI提效等级 × 类别交叉分析</h4><canvas id="chartAiStacked"></canvas></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== ASSC 页 ==================== -->
+<div class="page" id="page-assc">
+  <div class="page-layout">
+    <div class="page-sidebar">
+      <div class="sidebar-block">
+        <div class="sidebar-label">关键指标</div>
+        <div class="kpi-row">
+          <div class="kpi-card"><div class="kpi-label">类别数</div><div class="kpi-value">7</div></div>
+          <div class="kpi-card accent-blue"><div class="kpi-label">涉及人员</div><div class="kpi-value">11</div></div>
+          <div class="kpi-card accent-green"><div class="kpi-label">✅ 高度可行</div><div class="kpi-value">~12<span style="font-size:13px;"> 项</span></div></div>
+          <div class="kpi-card accent-red"><div class="kpi-label">❌ 不可行</div><div class="kpi-value">~10<span style="font-size:13px;"> 项</span></div></div>
+          <div class="kpi-card accent-amber"><div class="kpi-label">⚠️ 部分可行</div><div class="kpi-value">~12<span style="font-size:13px;"> 项</span></div></div>
+        </div>
+      </div>
+      <div class="sidebar-block">
+        <div class="sidebar-label">整体结论</div>
+        <div class="conclusion-box" style="margin:0; font-size:12px;">
+          <h4 style="font-size:14px;">📌 ASSC 整体结论</h4>
+          <ul style="font-size:12px; padding-left:16px; margin:0;">
+            <li style="margin-bottom:4px;">ASSC以<strong>物理操作</strong>为核心特征（设备安装、现场排障、用印盖章、后勤维修）</li>
+            <li style="margin-bottom:4px;">AI主要在<strong>账单核对、报账数据整理</strong>环节可提效</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="page-main">
+      <div class="cat-nav-bar" id="asscNavBar">
+        <span class="cat-nav-label">类别导航（按耗时排序）</span>
+        <div class="cat-nav-tabs" id="asscCatTabs"></div>
+      </div>
+      <div id="asscSubPages"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== HSSC 页 ==================== -->
+<div class="page" id="page-hssc">
+  <div class="page-layout">
+    <div class="page-sidebar">
+      <div class="sidebar-block">
+        <div class="sidebar-label">关键指标</div>
+        <div class="kpi-row">
+          <div class="kpi-card"><div class="kpi-label">类别数</div><div class="kpi-value">15</div></div>
+          <div class="kpi-card accent-blue"><div class="kpi-label">涉及人员</div><div class="kpi-value">31</div></div>
+          <div class="kpi-card accent-green"><div class="kpi-label">✅ 高度可行</div><div class="kpi-value">~52<span style="font-size:13px;"> 项</span></div></div>
+          <div class="kpi-card accent-amber"><div class="kpi-label">⚠️ 部分可行</div><div class="kpi-value">~42<span style="font-size:13px;"> 项</span></div></div>
+          <div class="kpi-card accent-red"><div class="kpi-label">❌ 不可行</div><div class="kpi-value">~6<span style="font-size:13px;"> 项</span></div></div>
+        </div>
+      </div>
+      <div class="sidebar-block">
+        <div class="sidebar-label">整体结论</div>
+        <div class="conclusion-box" style="margin:0; font-size:12px;">
+          <h4 style="font-size:14px;">📌 HSSC 整体结论</h4>
+          <ul style="font-size:12px; padding-left:16px; margin:0;">
+            <li style="margin-bottom:4px;">HSSC是集团共享服务中心的<strong>耗时主力</strong>（占总耗时约80%），以<strong>数据处理密集型工作</strong>为主，AI提效空间巨大</li>
+            <li style="margin-bottom:4px;">薪酬核算类整体约<strong>1,000h/月</strong>（含海外+国内），是AI提效的<strong>最高优先级</strong>方向</li>
+            <li>劳务报账频次极高（每周240+次），标准化模板填充可大幅提效</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <div class="page-main">
+      <div class="cat-nav-bar" id="hsscNavBar">
+        <span class="cat-nav-label">类别导航（按耗时排序）</span>
+        <div class="cat-nav-tabs" id="hsscCatTabs"></div>
+      </div>
+      <div id="hsscSubPages"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== AI提效分析页 ==================== -->
+<div class="page" id="page-ai">
+  <div class="page-layout">
+    <div class="page-sidebar">
+      <div class="sidebar-block">
+        <div class="sidebar-label">关键指标</div>
+        <div class="kpi-row">
+          <div class="kpi-card accent-green"><div class="kpi-label">✅ 高度可行</div><div class="kpi-value">~65<span style="font-size:13px;"> 项</span></div><div class="kpi-sub">~1,550 h/月</div></div>
+          <div class="kpi-card accent-amber"><div class="kpi-label">⚠️ 部分可行</div><div class="kpi-value">~60<span style="font-size:13px;"> 项</span></div><div class="kpi-sub">~750 h/月</div></div>
+          <div class="kpi-card accent-red"><div class="kpi-label">❌ 不可行</div><div class="kpi-value">~12<span style="font-size:13px;"> 项</span></div><div class="kpi-sub">~300 h/月</div></div>
+        </div>
+      </div>
+      <div class="sidebar-block">
+        <div class="sidebar-label">AI提效落地建议</div>
+        <div class="summary-grid" style="grid-template-columns:1fr; gap:8px;">
+          <div class="summary-item" style="padding:12px 14px;"><h5 style="font-size:12px;">🔴 第一优先级：薪酬核算自动化</h5><p style="font-size:11px;">海外+国内约<strong>855h/月</strong>。取数、计算、校验均为规则化操作，预计可提效50-70%。</p></div>
+          <div class="summary-item" style="padding:12px 14px;"><h5 style="font-size:12px;">🟠 第二优先级：报表/看板AI生成</h5><p style="font-size:11px;">约<strong>487h/月</strong>。手工取数→AI自动生成，预计可提效60-80%。</p></div>
+          <div class="summary-item" style="padding:12px 14px;"><h5 style="font-size:12px;">🟡 第三优先级：劳务报账标准化</h5><p style="font-size:11px;">约<strong>151.5h/月</strong>，周频240+次。模板填充、数据校验可批量化。</p></div>
+          <div class="summary-item" style="padding:12px 14px;"><h5 style="font-size:12px;">🟢 第四优先级：服务台AI知识库</h5><p style="font-size:11px;">日均50单工单，标准化问题可AI自动回答分流30-40%。</p></div>
+        </div>
+      </div>
+    </div>
+    <div class="page-main">
+      <div class="charts-row">
+        <div class="chart-box"><h4>AI提效可行性分布</h4><canvas id="chartAiDonut2"></canvas></div>
+        <div class="chart-box"><h4>按工作性质归类的AI可行性</h4><canvas id="chartAiNature"></canvas></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ==================== DATA ====================
+const asscData = [
+  {cat:'入离职与设备管理', items:[
+    {name:'陈子聪', task:'员工更换设备', freq:'多次/天', time:'4h/天', desc:'准备设备1h-登记台账0.5h-督促更换0.5h-数据迁移1h-答疑解惑1h', ai:'low'},
+    {name:'陈子聪', task:'入离职电脑设备对接', freq:'多次/天', time:'1.5h/天', desc:'入职准备1h与离职归还0.5h，回收检测、数据低格、网络加白剔除、资产更新', ai:'low'},
+    {name:'林岳焮', task:'新人入职准备', freq:'10次/周', time:'1h/次', desc:'准备电脑安装系统、准备入职礼包、网络加白、资产数据和加白数据更新', ai:'low'},
+    {name:'林岳焮', task:'离职人员对接', freq:'3次/周', time:'1h/次', desc:'回收设备检测、数据低格、网络加白剔除、资产数据更新', ai:'low'},
+    {name:'唐晓琼', task:'入离职企业微信、入职礼包准备', freq:'20次/天', time:'2h/天', desc:'账号开通/关闭、架构调整、功能购买、异常处理；铭牌制作裁切、文具物料分装收纳', ai:'mid'},
+    {name:'黄燕梅', task:'入职礼包的准备', freq:'1次/天', time:'0.2h', desc:'制作座位铭牌并裁减、装袋、指引领取', ai:'low'},
+    {name:'黄华彪', task:'入离职设备的处理', freq:'3-5次/天', time:'3h/天', desc:'入职设备登记、发放、配置网络/域；离职回收设备检查、重装', ai:'low'},
+    {name:'黄华彪', task:'员工设备更换', freq:'3-5次/天', time:'2h/天', desc:'设备故障或性能不足更换', ai:'low'},
+    {name:'叶丽洒', task:'固定资产日常管理', freq:'1次/天', time:'1.5h/天', desc:'固定资产建卡贴标、领用/归还处理、资产转售等', ai:'mid'},
+    {name:'叶丽洒', task:'年度固资盘点', freq:'1次/年', time:'120h/年', desc:'易可达&闵星主体固定资产年度初盘与复盘、盘点报告出具、差异化处理', ai:'mid'}
+  ], conclusion:'高度碎片化，涉及系统多。以物理操作为主（装系统、搬设备、贴标签、数据迁移），AI难以替代核心环节，仅台账更新、流程通知催办、账号批量操作可提效。'},
+  {cat:'采购与后勤', items:[
+    {name:'林岳焮', task:'采购报销、报账、预付款等账单', freq:'5次/周', time:'1h/次', desc:'对公报账、采购报销，核对物资，整理凭证发票', ai:'mid'},
+    {name:'黄灿', task:'神舟职场物资采购&费用报账', freq:'25次/月', time:'1h/次', desc:'物资采购、费用报账（含易可达及外区物业水电费等）', ai:'mid'},
+    {name:'黄思晴', task:'职场后勤物资采购及费用报账', freq:'多次/周', time:'5h', desc:'采购报销，核对物资，整理凭证发票', ai:'mid'},
+    {name:'黄思晴', task:'后勤维护工单事项跟进', freq:'多次/天', time:'2h/天', desc:'后勤报修以及现场维修跟进', ai:'low'},
+    {name:'唐晓琼', task:'月度办公用品统计&下单', freq:'1次/月', time:'3h/天', desc:'收集月度部门办公用品需求清单、统计库存、下单采购', ai:'mid'},
+    {name:'陈佳佳', task:'月度配备部门办公用品', freq:'1次/月', time:'2h/月', desc:'收集统计各部门月度申请，按申领清单配齐办公用品分装', ai:'mid'}
+  ], conclusion:'流程繁琐，涉及线下核对与凭证整理。票据核对和数据整理可AI提效，实物采购、物资核对、工单跟进等线下操作不可替代。'},
+  {cat:'用印与合同', items:[
+    {name:'黄灿', task:'合同用印', freq:'2次/天', time:'1.5h/次', desc:'合同系统用印工作', ai:'mid'},
+    {name:'黄思晴', task:'文件用印', freq:'多次/天', time:'2h/天', desc:'日均处理25份多页文件，依次完成下载、打印、核对及盖章全流程', ai:'mid'}
+  ], conclusion:'人工操作环节多，黄思晴日均25份多页文件。AI可辅助预审（字段完整性、条款风险标注、多页一致性校验），物理盖章和合规终审仍需人工。'},
+  {cat:'账单核对与报账', items:[
+    {name:'游月丽', task:'差旅/签证月度账单核对+报账', freq:'1次/月', time:'5h', desc:'匹配部门主体信息，按主体及部门分摊发起OA报账，已使用AI对发票进行整理', ai:'high'},
+    {name:'游月丽', task:'企业滴滴月度费用核销', freq:'1次/月', time:'1.5h', desc:'滴滴后台开票及下载账单，匹配部门并发起OA核销流程', ai:'high'},
+    {name:'游月丽', task:'企业滴滴违规订单审核、沟通退回', freq:'1次/月', time:'6h', desc:'按固定规则AI初审后预估所需时间，加人工审核异常订单及沟通', ai:'mid'},
+    {name:'黄燕梅', task:'顺丰月结账单核对及报账', freq:'1次/月', time:'0.5h', desc:'核对账单，整理凭证发票，填报报账流程', ai:'high'},
+    {name:'陈佳佳', task:'顺丰月结账单核对及报账', freq:'1次/月', time:'3h', desc:'月度顺丰账单需与在职人员名单匹配核对，核对无误后在财务系统报账', ai:'high'},
+    {name:'曾素玲', task:'美区各平台报账', freq:'5次/周', time:'25h', desc:'下载账单0.5h，使用AI梳理账单0.15h，填报并核对账单4.35h', ai:'high'},
+    {name:'郑婉希', task:'供应商对账与报账', freq:'15次/月', time:'15h', desc:'对账：采购台账核对数量/规格/价格；报账：资料齐全后在财务系统发起', ai:'high'},
+    {name:'郑婉希', task:'发票核对与金蝶入库', freq:'多次/天', time:'1h/天', desc:'核对开票名称、规格、数量、金额；金蝶入库按发票规格录入', ai:'high'}
+  ], conclusion:'账单核对涉及多供应商、多主体、多平台。游月丽和曾素玲已在部分环节使用AI辅助（发票整理、账单梳理），但费用分摊部门填写、amazon品类判断等仍需人工。'},
+  {cat:'行政事务与年报', items:[
+    {name:'林霖', task:'年报填报（100余家）', freq:'1次/年', time:'50h', desc:'总量100多家，一个主体年报约花费30分钟', ai:'high'},
+    {name:'黄思晴', task:'集团开工利是福利事项', freq:'1次/年', time:'176h/年', desc:'前期费用请款，采购红包皮，包红包（2000个），OA福利费用申请（50+主体），费用报账需匹配考勤数据', ai:'mid'}
+  ], conclusion:'年报填报涉及大量数据收集和表格填写，AI可批量处理。开工利是耗时巨大（176h/年），数据匹配可AI辅助，包红包等物理操作不可替代。'},
+  {cat:'IT支持与现场运维', items:[
+    {name:'林岳焮', task:'现场故障处理', freq:'8次/周', time:'1h/次', desc:'现场主机、笔记本、网络排障维护', ai:'low'},
+    {name:'黄华彪', task:'服务台咨询答疑处理', freq:'50次/周', time:'15h', desc:'每天接入工单约50单，处理蓝屏、卡顿优化、邮箱异常等软硬件问题', ai:'mid'},
+    {name:'金玉律', task:'产品价格、参数查询，合同有效期', freq:'2次/周', time:'1h/次', desc:'—', ai:'high'}
+  ], conclusion:'黄华彪服务台日均50单，标准化问题可通过AI知识库自动回答分流；现场排障和复杂问题仍需人工。金玉律的数据查询工作可AI提效。'},
+  {cat:'邮箱与账号管理', items:[
+    {name:'陈子聪', task:'企业邮箱开通', freq:'多次/天', time:'0.5h/天', desc:'员工邮箱开通0.25h+公共邮箱开通/加入0.25h', ai:'mid'}
+  ], conclusion:'标准化操作可通过自动化提效，但架构调整、异常处理仍需人工判断。'}
+];
+
+const hsscData = [
+  {cat:'海外薪酬核算', total:'635h/月', items:[
+    {name:'陈春怡', task:'海外薪酬核算类', freq:'10次/月', time:'125h', desc:'10个区，每区约12.5h', ai:'high'},
+    {name:'何静', task:'海外薪酬核算类', freq:'14次/月', time:'111h', desc:'每月发薪14次，每次约8h', ai:'high'},
+    {name:'黄靖瑜', task:'海外薪酬核算类', freq:'11次/月', time:'64h', desc:'美国云途4次、新泽西4次、荷兰+瑞典', ai:'high'},
+    {name:'吴胜媚', task:'海外薪酬核算类', freq:'7次/月', time:'118h', desc:'美国、加拿大、法国、西班牙、意大利', ai:'high'},
+    {name:'夏盈盈', task:'海外薪酬核算类', freq:'4次/月', time:'20h', desc:'加州2次、芬兰、挪威', ai:'high'},
+    {name:'赖瑜瑕', task:'海外薪酬核算类', freq:'1次/月', time:'24h', desc:'GEU法国24h、GEU荷兰8h', ai:'high'},
+    {name:'谢嘉杰', task:'海外薪酬核算类', freq:'2次/月', time:'48h', desc:'美国双周薪', ai:'high'},
+    {name:'刘楠', task:'海外/国内薪酬核算类', freq:'15次/月', time:'125h', desc:'美国双周薪2次+多国各1次+国内1次', ai:'high'}
+  ], conclusion:'HSSC最大耗时类别（635h/月），涉及多国多币种多规则。取数、计算、校验和报表生成均属AI高度可提效的数据处理类工作，是AI自动化的最高优先级方向。✅ 全部8项高度可行。'},
+  {cat:'人力成本报表制作', total:'272h/月', items:[
+    {name:'陈春怡', task:'人力成本报表制作', freq:'3次/月', time:'36h', desc:'—', ai:'high'},
+    {name:'何静', task:'人力成本报表制作', freq:'3次/月', time:'32h', desc:'—', ai:'high'},
+    {name:'黄靖瑜', task:'人力成本报表制作', freq:'2次/月', time:'48h', desc:'—', ai:'high'},
+    {name:'吴胜媚', task:'人力成本报表制作', freq:'3次/月', time:'20h', desc:'—', ai:'high'},
+    {name:'夏盈盈', task:'人力成本报表制作', freq:'2次/月', time:'16h', desc:'—', ai:'high'},
+    {name:'赖瑜瑕', task:'人力成本报表制作', freq:'2次/月', time:'30h', desc:'—', ai:'high'},
+    {name:'谢嘉杰', task:'人力成本报表制作', freq:'2次/月', time:'20h', desc:'—', ai:'high'},
+    {name:'刘安妮', task:'人力成本报表制作', freq:'2次/月', time:'20h', desc:'—', ai:'high'},
+    {name:'许丽萍', task:'人力成本报表', freq:'2次/月', time:'30h', desc:'—', ai:'high'},
+    {name:'刘楠', task:'人力成本报表制作', freq:'2次/月', time:'20h', desc:'—', ai:'high'}
+  ], conclusion:'10人参与，月均272h，高度依赖手工取数、整理和格式化。是AI提效最明显的场景之一，预计可提效60-80%。✅ 全部10项高度可行。'},
+  {cat:'系统运维与需求处理', total:'250h+/月', items:[
+    {name:'郭谦', task:'HROne需求澄清、功能验收', freq:'多次/周', time:'10h', desc:'深度验收系统功能、报问题&需求', ai:'low'},
+    {name:'刘子诺', task:'跟BP收集信息，推进权限开通', freq:'多次/月', time:'48h', desc:'时差+优先级不一致导致耗时', ai:'low'},
+    {name:'张成', task:'OA需求处理', freq:'30次/月', time:'60h', desc:'处理提报的OA需求', ai:'mid'},
+    {name:'张成', task:'流程问题咨询、报错流程处理', freq:'多次/周', time:'15h', desc:'处理报错流程与群内咨询', ai:'mid'},
+    {name:'林嘉儀', task:'系统咨询&问题排查&报错处理', freq:'多次/周', time:'15h', desc:'解答与处理用户反馈的问题', ai:'mid'},
+    {name:'张艺鹏', task:'EHR/HRMS/东宝权限开通', freq:'多次/周', time:'0.5-1h', desc:'人力域权限开通审批', ai:'mid'},
+    {name:'张艺鹏', task:'EHR/HRMS/东宝系统咨询&问题排查', freq:'多次/周', time:'24h', desc:'解决与处理用户反馈的问题', ai:'mid'},
+    {name:'谭熠', task:'OTWS/OEHR权限开通', freq:'多次/周', time:'0.5-1h', desc:'权限开通审批', ai:'mid'},
+    {name:'谭熠', task:'OEHR/OTWS/中控考勤机问题排查', freq:'多次/周', time:'24h', desc:'解答与处理用户反馈的问题', ai:'mid'},
+    {name:'张旖琪', task:'OA新流程搭建', freq:'2-3次/周', time:'6-12h', desc:'根据OA需求申请搭建流程', ai:'mid'},
+    {name:'张旖琪', task:'OA流程调整/优化', freq:'多次/周', time:'10-20h', desc:'根据OA需求申请/系统大表工单调整流程', ai:'mid'},
+    {name:'郭芷晴', task:'组织架构调整', freq:'多次/周', time:'10-20h', desc:'根据OA需求流程/零星反馈维护组织架构数据', ai:'mid'},
+    {name:'张海滢', task:'飞书流程搭建&优化', freq:'多次/周', time:'0.5-2h', desc:'—', ai:'mid'}
+  ], conclusion:'常见问题可AI知识库辅助回答，但系统排查、流程搭建、需求澄清等需要专业判断和深度沟通，AI仅能辅助。⚠️ 部分可行11项（权限开通/流程咨询/系统排查），AI知识库可分流标准化咨询；❌ 2项不可行。'},
+  {cat:'薪酬与结算（国内）', total:'220h+/月', items:[
+    {name:'何静', task:'离职结算', freq:'1次/月', time:'6h', desc:'—', ai:'mid'},
+    {name:'吴胜媚', task:'离职结算', freq:'多次/月', time:'2h', desc:'频率不固定', ai:'mid'},
+    {name:'何静', task:'薪酬档案更新', freq:'1次/月', time:'4h', desc:'不定时更新维护', ai:'high'},
+    {name:'吴金凤', task:'工资报盘/核实账户是否发出', freq:'1次/月', time:'4h', desc:'—', ai:'mid'},
+    {name:'吴金凤', task:'OA流程发起（65家主体）', freq:'1次/月', time:'2.5h', desc:'—', ai:'mid'},
+    {name:'许丽萍', task:'招聘奖金核算+薪点制表格输出', freq:'1次/月', time:'16h', desc:'两项规则等于做两次', ai:'high'},
+    {name:'许丽萍', task:'国内薪资核算', freq:'1次/月', time:'80h', desc:'—', ai:'high'},
+    {name:'刘安妮', task:'GUS1099司机薪资核算', freq:'4次/月', time:'56h', desc:'—', ai:'high'},
+    {name:'刘安妮', task:'GEU意大利工资单取数', freq:'1次/月', time:'18h', desc:'—', ai:'high'},
+    {name:'谢嘉杰', task:'GUS双周算薪', freq:'2次/月', time:'8h', desc:'计算GUS双周考勤数据并整理', ai:'high'},
+    {name:'刘安妮', task:'GUS双周算薪', freq:'2次/月', time:'8h', desc:'计算GUS双周考勤数据并整理', ai:'high'},
+    {name:'马欢', task:'GUS双周算薪', freq:'2次/月', time:'7h', desc:'计算GUS双周考勤数据并整理', ai:'high'},
+    {name:'安哲慧', task:'GUS双周算薪', freq:'2次/月', time:'7h', desc:'计算GUS双周考勤数据并整理', ai:'high'},
+    {name:'刘楠', task:'薪酬档案更新', freq:'1次/月', time:'2h', desc:'—', ai:'high'}
+  ], conclusion:'薪资核算和取数属于大量数据处理工作，AI高度可行；离职结算和OA流程涉及沟通和系统操作，部分可行。⚠️ 部分可行5项（离职结算/报盘/OA发起），占本类约18h/月；✅ 高度可行9项（核算类）。'},
+  {cat:'数据看板与报表', total:'215h+/月', items:[
+    {name:'刘妍', task:'集团人力数据看板', freq:'1次/周', time:'4h', desc:'—', ai:'high'},
+    {name:'刘妍', task:'非薪资类人力成本看板', freq:'1次/月', time:'16h', desc:'—', ai:'high'},
+    {name:'刘妍', task:'劳务工运营看板和差错率报告', freq:'1次/月', time:'16h', desc:'—', ai:'high'},
+    {name:'刘妍', task:'Offer年龄与薪资特批看板', freq:'1次/月', time:'8h', desc:'—', ai:'high'},
+    {name:'刘妍', task:'国内外包东宝组织关系映射', freq:'1次/月', time:'4h', desc:'—', ai:'high'},
+    {name:'方定涛', task:'招聘周期达成率', freq:'1次/周', time:'24h', desc:'含拆分通晒', ai:'high'},
+    {name:'方定涛', task:'全球人力成本报表标签交付', freq:'1次/月', time:'20h', desc:'每月底固定交付全球人力成本报表标签', ai:'high'},
+    {name:'方定涛', task:'数据报表交付：全球入离职看板', freq:'1次/月', time:'20h', desc:'—', ai:'high'},
+    {name:'方定涛', task:'数据报表交付：36岁+员工绩效', freq:'1次/月', time:'8h', desc:'—', ai:'high'},
+    {name:'方定涛', task:'干部报表', freq:'1次/月', time:'8h', desc:'—', ai:'high'},
+    {name:'方定涛', task:'招聘效率看板', freq:'1次/月', time:'24h', desc:'—', ai:'high'},
+    {name:'方定涛', task:'全球人力成本报表标签矫正维护', freq:'多次/月', time:'1-2h', desc:'—', ai:'high'},
+    {name:'方定涛', task:'ABU入离职看板', freq:'1次/月', time:'16h', desc:'—', ai:'high'},
+    {name:'王紫薇', task:'集团正式工招聘周期达成率', freq:'1次/周', time:'6h', desc:'根据招聘需求、offer信息和已入职信息更新', ai:'high'},
+    {name:'王紫薇', task:'全球人力成本标签合集', freq:'1次/月', time:'24h', desc:'根据人力成本标签规则对人员进行打标', ai:'high'},
+    {name:'田沛艳', task:'国内绩效晾晒（活动+目标）', freq:'10次/月', time:'7.5h', desc:'月初做绩效活动晾晒播报，20号做目标晾晒播报', ai:'high'},
+    {name:'郑楚炼', task:'数据看板分析', freq:'2次/月', time:'8h', desc:'每月月初两次', ai:'high'}
+  ], conclusion:'第二大耗时类别，大量人力用于数据提取、清洗、可视化，是AI提效空间最大的场景。预计可提效60-80%。✅ 全部17项高度可行。'},
+  {cat:'劳务报账', total:'151.5h/月', items:[
+    {name:'何静', task:'海外劳务报账', freq:'4次/月', time:'8h', desc:'韩国、泰国、中国香港、越南', ai:'mid'},
+    {name:'王珊', task:'劳务报账', freq:'120次/周', time:'30h', desc:'—', ai:'high'},
+    {name:'陈伟力', task:'劳务报账', freq:'120次/周', time:'30h', desc:'—', ai:'high'},
+    {name:'王珊', task:'海外劳务/卸柜未报账数据统计', freq:'1次/月', time:'1h', desc:'—', ai:'high'},
+    {name:'陈伟力', task:'海外劳务/卸柜未报账数据统计', freq:'1次/月', time:'2h', desc:'—', ai:'high'},
+    {name:'王珊', task:'LBU海外劳务报账预估数据统计', freq:'1次/月', time:'0.5h', desc:'—', ai:'high'},
+    {name:'郑楚炼', task:'海外劳务报账', freq:'25次/月', time:'80h', desc:'PBU各国劳务报账，每月大约25次', ai:'mid'}
+  ], conclusion:'频次极高（每周240+次），单笔操作标准化程度高，AI可批量处理模板填充和数据校验。⚠️ 部分可行2项（海外劳务报账），约88h/月，因多国规则差异仅部分可标准化；✅ 高度可行5项。'},
+  {cat:'OTWS运营与考勤晾晒', total:'~150h/月', items:[
+    {name:'黄瑞霞', task:'供应商款项进度跟进回复', freq:'多次/天', time:'0-4h/天', desc:'查找流程并跟进款项', ai:'mid'},
+    {name:'黄瑞霞', task:'OTWS考勤事项跟进', freq:'多次/天', time:'0-3h/天', desc:'班次设置、考勤时长排查', ai:'mid'},
+    {name:'黄瑞霞', task:'OTWS报价刷新与维护', freq:'多次/月', time:'15h', desc:'新增供应商创建报价方案', ai:'mid'},
+    {name:'安哲慧', task:'GUS新班次使用情况晾晒', freq:'1次/月', time:'3.5h', desc:'48个标准班次使用情况分析', ai:'high'},
+    {name:'韦晶', task:'GUS/GEU日考勤数据分析晾晒', freq:'5次/周', time:'25h', desc:'数据导出、清洗、透视、分析，飞书卡片+多维表+仪表盘晾晒', ai:'high'},
+    {name:'韦晶', task:'GUS周考勤数据分析晾晒', freq:'1次/周', time:'3h', desc:'数据导出、清洗、透视', ai:'high'},
+    {name:'马欢', task:'考勤机采购/盘点/验收/发货/问题处理', freq:'多次/月', time:'22h', desc:'不定时采购+每周盘点', ai:'low'},
+    {name:'马欢', task:'OTWS供应商门户运营数据晾晒', freq:'22次/月', time:'11h', desc:'每个工作日晾晒', ai:'high'},
+    {name:'苏丹丹', task:'欧区异常考勤核对', freq:'4次/月', time:'12h', desc:'核对供应商存疑人员考勤', ai:'mid'},
+    {name:'谭熠', task:'OTWS门户线上派遣率报表', freq:'1次/双周', time:'1h', desc:'分析库内需求，供应商响应情况', ai:'high'},
+    {name:'苏粤萍', task:'OTWS组织新增', freq:'4次/周', time:'2h', desc:'不能批量，需单个新增', ai:'mid'}
+  ], conclusion:'考勤数据晾晒高度可AI自动化，但考勤机采购/盘点为物理操作不可行。⚠️ 部分可行5项（款项跟进/考勤事项/报价维护/异常核对/组织新增），AI可辅助数据查询；❌ 1项不可行。'},
+  {cat:'社保/税费/服务费', total:'129.5h/月', items:[
+    {name:'陈春怡', task:'社保/税费/服务费类', freq:'13次/月', time:'11.5h', desc:'—', ai:'mid'},
+    {name:'何静', task:'社保/税费/服务费类', freq:'23次/月', time:'11h', desc:'—', ai:'mid'},
+    {name:'黄靖瑜', task:'社保/税费/服务费类', freq:'18次/月', time:'12h', desc:'美国云途12份+荷兰4+瑞典2', ai:'mid'},
+    {name:'吴胜媚', task:'社保/税费/服务费/团建费类', freq:'20次/月', time:'32h', desc:'每月约交付20份账单', ai:'mid'},
+    {name:'夏盈盈', task:'社保/税费/服务费类', freq:'10次/月', time:'32h', desc:'—', ai:'mid'},
+    {name:'赖瑜瑕', task:'社保/税费/服务费类', freq:'30次/月', time:'9h', desc:'—', ai:'mid'},
+    {name:'刘楠', task:'社保/税费/服务费类', freq:'20次/月', time:'20h', desc:'—', ai:'mid'},
+    {name:'刘楠', task:'国内社保公积金意外险增减员', freq:'1次/月', time:'2h', desc:'—', ai:'mid'}
+  ], conclusion:'多国多主体账单处理，数据校验和比对可AI提效，但各国规则差异沟通、供应商对接、增减员操作仍需人工。⚠️ 全部8项为部分可行，数据校验可AI辅助提升效率，预计提效30%-40%。'},
+  {cat:'考勤管理', total:'120h+/月', items:[
+    {name:'李迎', task:'日常考勤咨询', freq:'多次/天', time:'1-4h/天', desc:'服务台+员工咨询，根据问题复杂程度决定', ai:'mid'},
+    {name:'李翠江', task:'日常考勤咨询', freq:'多次/天', time:'1-4h/天', desc:'服务台+员工咨询', ai:'mid'},
+    {name:'张海滢', task:'考勤表制作', freq:'1次/月', time:'12h', desc:'手工整理考勤表', ai:'high'},
+    {name:'张海滢', task:'日常考勤、系统问题使用咨询', freq:'多次/天', time:'1-3h/天', desc:'根据每天实际咨询人数及问题复杂程度变动', ai:'mid'},
+    {name:'孙梦琦', task:'双周度考勤准确率', freq:'2次/月', time:'2h', desc:'考勤确认及时性收集，导出劳务工考勤记录，制作并推送飞书卡片', ai:'high'},
+    {name:'王珊', task:'考勤报表制作与邮件发送', freq:'1次/周', time:'10h', desc:'—', ai:'high'},
+    {name:'陈伟力', task:'考勤报表制作与邮件发送', freq:'1次/周', time:'16h', desc:'加州工时表、捷克劳务考勤等', ai:'high'},
+    {name:'张艺鹏', task:'东宝月考勤封存', freq:'1次/月', time:'3h', desc:'封存日考勤、月考勤', ai:'mid'}
+  ], conclusion:'考勤报表制作和数据分析属大量数据整理工作，AI高度可行；标准问题可AI知识库回答，个性化问题仍需人工。⚠️ 部分可行4项（日常咨询/系统排查/考勤封存），AI知识库可分流标准化咨询。'},
+  {cat:'外包与供应商管理', total:'~114h/月', items:[
+    {name:'许丽萍', task:'外包服务费用结算', freq:'1次/月', time:'16h', desc:'根据考勤结算技术部外包费用', ai:'high'},
+    {name:'吴胜媚', task:'FBU12号版劳务外包费从OTWS取数', freq:'1次/月', time:'4h', desc:'—', ai:'high'},
+    {name:'夏盈盈', task:'FBU3号版劳务外包费从OTWS取数', freq:'1次/月', time:'4h', desc:'—', ai:'high'},
+    {name:'夏盈盈', task:'海外薪酬复核', freq:'42次/月', time:'64h', desc:'每月发薪约42次复核', ai:'mid'},
+    {name:'夏盈盈', task:'OA流程审批', freq:'73次/周', time:'6h', desc:'—', ai:'mid'}
+  ], conclusion:'外包费用结算取数可AI自动化。⚠️ 部分可行2项（薪酬复核64h/OA审批~26h），规则化部分可AI但审批终审需人工。'},
+  {cat:'招聘与入职', total:'110h+/月', items:[
+    {name:'吴清莲', task:'offer审批', freq:'20次/天', time:'1h/天', desc:'—', ai:'mid'},
+    {name:'李迎', task:'薪资流水收集', freq:'13次/周', time:'9.75h', desc:'与候选人/BP沟通、填写薪酬建议表、登记薪资流水收集表', ai:'high'},
+    {name:'李迎', task:'入职背调', freq:'4-6次/周', time:'4-6h', desc:'电话背调、输出背调报告、通知BP、登记背调收集表', ai:'mid'},
+    {name:'梁小慧', task:'薪资流水收集', freq:'9次/周', time:'7h', desc:'同上', ai:'high'},
+    {name:'梁小慧', task:'入职背调', freq:'4-6次/周', time:'3-4.5h', desc:'同上', ai:'mid'},
+    {name:'梁小慧', task:'内推推送', freq:'2次/月', time:'1h', desc:'刷新内推岗位看板&全集团推送', ai:'high'},
+    {name:'梁小慧', task:'招聘渠道&猎头资源管理', freq:'4次/月', time:'10h', desc:'渠道采购、台账维护、猎头签约', ai:'mid'},
+    {name:'李翠江', task:'入职背调', freq:'4-6次/周', time:'4-6h', desc:'同上', ai:'mid'},
+    {name:'李翠江', task:'内推推送', freq:'2次/月', time:'1h', desc:'—', ai:'high'},
+    {name:'李翠江', task:'招聘渠道&猎头资源管理', freq:'4次/月', time:'10h', desc:'—', ai:'mid'},
+    {name:'苏粤萍', task:'薪资流水收集', freq:'7次/周', time:'5.25h', desc:'同上', ai:'high'},
+    {name:'吴莲如', task:'薪资流水收集', freq:'5次/周', time:'3.75h', desc:'同上', ai:'high'},
+    {name:'李梦楚', task:'薪资流水收集', freq:'多次/天', time:'3h/天', desc:'与候选人/BP对接，收集信息资料，填薪酬表，学信网确认学历', ai:'high'}
+  ], conclusion:'薪资流水收集（候选人录制视频→HR提取填表）属AI大幅提效场景。⚠️ 部分可行6项（offer审批/背调/猎头管理），AI辅助报告生成和预审，电话背调仍需人工。'},
+  {cat:'员工关系与行政事务', total:'~80h/月', items:[
+    {name:'李翠江', task:'员工关系处理', freq:'4-10次/月', time:'8-20h', desc:'风险评估、资料准备、证据收集、方案评估、成本测算、仲裁资料准备', ai:'low'},
+    {name:'贾子昱', task:'信息变更审核', freq:'多次/天', time:'0.45h', desc:'审核员工提交的信息变更，维护员工入职材料', ai:'mid'},
+    {name:'伍小雯', task:'离职交接审批', freq:'2次/天', time:'1.5h', desc:'—', ai:'mid'},
+    {name:'贾子昱', task:'春节/妇女节/端午/中秋礼品准备', freq:'1次/季度', time:'40h/季', desc:'提前2.5个月整理方案，统计人员名单，联系供应商', ai:'low'},
+    {name:'贾子昱', task:'春节/妇女节/端午/中秋茶歇准备', freq:'1次/季度', time:'15h/季', desc:'提前1.5个月与供应商沟通选品，整理名单', ai:'low'},
+    {name:'张洁', task:'活动照片收集、活动海报制作', freq:'2次/月', time:'2-3h', desc:'—', ai:'mid'}
+  ], conclusion:'员工关系处理涉及法律风险评估和仲裁，高度依赖人工专业判断。⚠️ 部分可行3项（信息审核/离职交接/海报制作），AI辅助审核和设计；❌ 3项不可行。'},
+  {cat:'数据支持类', total:'49.6h/月', items:[
+    {name:'陈春怡', task:'数据支持类', freq:'4次/月', time:'5.6h', desc:'每月提供数据给财务', ai:'high'},
+    {name:'何静', task:'数据支持类', freq:'1次/月', time:'2h', desc:'捷克SHEIN账单', ai:'high'},
+    {name:'吴胜媚', task:'数据支持类', freq:'5次/月', time:'7h', desc:'法国数据to财务、SHEIN账单制作', ai:'high'},
+    {name:'夏盈盈', task:'数据支持类', freq:'6次/月', time:'7h', desc:'26年1-5月提供28次，月均6次每次1.2h', ai:'high'},
+    {name:'赖瑜瑕', task:'数据支持类', freq:'4次/月', time:'24h', desc:'财务人力成本周预测', ai:'high'},
+    {name:'刘楠', task:'数据支持类/各项疑问解答', freq:'2次/月', time:'4h', desc:'—', ai:'high'},
+    {name:'何静', task:'香港强积金年度报税', freq:'1次/年', time:'24h/年', desc:'—', ai:'mid'}
+  ], conclusion:'数据提取和报表制作AI高度可行。⚠️ 部分可行1项（年度报税，约2h/月均摊），涉及合规审核需人工终审。'},
+  {cat:'绩效管理', total:'~24h/月', items:[
+    {name:'田沛艳', task:'国内绩效晾晒（活动+目标）', freq:'10次/月', time:'7.5h', desc:'月初做绩效活动晾晒播报，20号做目标晾晒播报', ai:'high'},
+    {name:'田沛艳', task:'国内绩效目标服务台提醒推文', freq:'9次/月', time:'4.5h', desc:'提醒未完成目标的员工+BP+上级', ai:'high'},
+    {name:'吴莲如', task:'海外绩效播报', freq:'4-6次/月', time:'4-6h', desc:'协助区域BP跟进月度绩效', ai:'high'},
+    {name:'吴莲如', task:'国内绩效播报', freq:'6次/月', time:'4.5h', desc:'跟进绩效流程并播报', ai:'high'},
+    {name:'吴莲如', task:'绩效看板', freq:'1次/月', time:'1h', desc:'出具绩效看板，筛选符合预期-超过3次的名单', ai:'high'},
+    {name:'吴莲如', task:'邮箱信息维护', freq:'30-40次/月', time:'1-1.5h', desc:'维护系统与飞书邮箱一致性', ai:'mid'}
+  ], conclusion:'绩效播报、看板、推文均属AI高度可行，数据提取→报表生成→推送均可自动完成。⚠️ 部分可行1项（邮箱信息维护），系统操作需人工。'},
+  {cat:'项目与知识管理', total:'~12h/月', items:[
+    {name:'郭谦', task:'小红花月度（案例补充+数据）', freq:'1次/月', time:'4h', desc:'沟通收集案例，整理评估材料，更新花名册与月度数据', ai:'mid'},
+    {name:'李梦楚', task:'大百科3.0项目每周进度汇总数据表格', freq:'1次/周', time:'2h', desc:'每周汇报一次整体进度，更新周度进度表格', ai:'high'}
+  ], conclusion:'进度汇总表格可通过AI自动生成，案例收集和评估仍需人工沟通。⚠️ 部分可行1项（案例收集评估），沟通判断需人工。'}
+];
+
+// ==================== NAVIGATION ====================
+document.querySelectorAll('.nav-tab').forEach(tab=>{
+  tab.addEventListener('click', function(){
+    document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
+    this.classList.add('active');
+    document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+    document.getElementById('page-'+this.dataset.page).classList.add('active');
+    setTimeout(initVisibleCharts,100);
+  });
+});
+
+// ==================== 工具函数：估算月均耗时 ====================
+function estimateTime(item) {
+  const t = item.time.replace('h','').replace('/天','').replace('/月','').replace('/周','').replace('/年','').replace('+','').trim();
+  const range = t.split('-');
+  if (range.length === 2) return (parseFloat(range[0]) + parseFloat(range[1])) / 2;
+  const m = parseFloat(t);
+  if (isNaN(m)) return 0;
+  if (item.time.includes('/天')) return m * 22;
+  if (item.time.includes('/周')) return m * 4.3;
+  if (item.time.includes('/年')) return m / 12;
+  // 处理 "x-xh" 范围格式
+  const rangeMatch = item.time.match(/([\d.]+)\s*-\s*([\d.]+)/);
+  if (rangeMatch) return (parseFloat(rangeMatch[1]) + parseFloat(rangeMatch[2])) / 2;
+  return m;
+}
+
+// 解析 total 字段中的数字（如 "635h/月" → 635）
+function parseTotal(totalStr) {
+  if (!totalStr) return 0;
+  const m = totalStr.match(/[\d.]+/);
+  return m ? parseFloat(m[0]) : 0;
+}
+
+// 计算类别的总耗时
+function calcCategoryTime(cat) {
+  if (cat.total) return parseTotal(cat.total);
+  return cat.items.reduce((sum, item) => sum + estimateTime(item), 0);
+}
+
+// ==================== BUILD SUB-PAGES（带排序 + 无明细卡片）====================
+function buildSubPages(navBarId, tabsId, containerId, data, prefix){
+  const tabsEl = document.getElementById(tabsId);
+  const pagesEl = document.getElementById(containerId);
+
+  // 按耗时降序排序
+  const sortedData = [...data].sort((a,b) => calcCategoryTime(b) - calcCategoryTime(a));
+
+  sortedData.forEach((d, i)=>{
+    const catTotal = Math.round(calcCategoryTime(d));
+    const tab = document.createElement('div');
+    tab.className = 'cat-nav-tab'+(i===0?' active':'');
+    tab.dataset.idx = i;
+    tab.textContent = d.cat + (d.total ? ' ('+d.total+')' : ' (~'+catTotal+'h/月)');
+    tab.addEventListener('click',()=>{
+      document.querySelectorAll('#'+tabsId+' .cat-nav-tab').forEach(t=>t.classList.remove('active'));
+      tab.classList.add('active');
+      document.querySelectorAll('#'+containerId+' .sub-page').forEach(p=>p.classList.remove('active'));
+      document.getElementById(prefix+'-sub-'+i).classList.add('active');
+    });
+    tabsEl.appendChild(tab);
+
+    const page = document.createElement('div');
+    page.className = 'sub-page'+(i===0?' active':'');
+    page.id = prefix+'-sub-'+i;
+
+    // 统计本类别的高/中/低数量
+    const highCount = d.items.filter(it=>it.ai==='high').length;
+    const midCount = d.items.filter(it=>it.ai==='mid').length;
+    const lowCount = d.items.filter(it=>it.ai==='low').length;
+
+    let html = '<div class="conclusion-card"><h5>📌 类别小结</h5><p>'+d.conclusion+'</p></div>';
+    html += '<div style="display:flex;gap:8px;margin:12px 0;font-size:11px;">'
+      + '<span style="background:#dcfce7;color:#166534;padding:3px 10px;border-radius:12px;font-weight:600;">✅ 高度可行 '+highCount+' 项</span>'
+      + '<span style="background:#fef9c3;color:#854d0e;padding:3px 10px;border-radius:12px;font-weight:600;">⚠️ 部分可行 '+midCount+' 项</span>'
+      + '<span style="background:#fee2e2;color:#991b1b;padding:3px 10px;border-radius:12px;font-weight:600;">❌ 不可行 '+lowCount+' 项</span>'
+      + '</div>';
+
+    html += '<div class="scroll-table" style="margin-top:12px;"><table><thead><tr><th>填写人</th><th>事项</th><th>频率</th><th>周期耗时</th><th>内容摘要</th><th>AI评估</th></tr></thead><tbody>';
+    d.items.forEach(item=>{
+      let aiTag = '', aiClass = '';
+      if(item.ai==='high'){ aiTag='✅ 高度可行'; aiClass='tag-ai-high'; }
+      else if(item.ai==='mid'){ aiTag='⚠️ 部分可行'; aiClass='tag-ai-mid'; }
+      else { aiTag='❌ 不可行'; aiClass='tag-ai-low'; }
+      html += '<tr><td><strong>'+item.name+'</strong></td><td>'+item.task+'</td><td>'+item.freq+'</td><td>'+item.time+'</td><td style="max-width:260px;font-size:12px;">'+item.desc+'</td><td><span class="tag '+aiClass+'">'+aiTag+'</span></td></tr>';
+    });
+    html += '</tbody></table></div>';
+    page.innerHTML = html;
+    pagesEl.appendChild(page);
+  });
+}
+
+buildSubPages('asscNavBar','asscCatTabs','asscSubPages',asscData,'assc');
+buildSubPages('hsscNavBar','hsscCatTabs','hsscSubPages',hsscData,'hssc');
+
+// ==================== CHARTS ====================
+let chartsInitialized={};
+function initChart(id, config){
+  if(chartsInitialized[id]) return;
+  const canvas = document.getElementById(id);
+  if(!canvas || canvas.offsetParent===null) return;
+  const ctx = canvas.getContext('2d');
+  new Chart(ctx, config);
+  chartsInitialized[id] = true;
+}
+
+function initVisibleCharts(){
+  initChart('chartPie', {
+    type:'doughnut',
+    data:{
+      labels:['HSSC 人力共享','ASSC 行政共享'],
+      datasets:[{data:[2364,450],backgroundColor:['#2c5282','#4299e1'],borderColor:'#fff',borderWidth:2}]
+    },
+    options:{responsive:true,maintainAspectRatio:true,
+      plugins:{legend:{position:'bottom',labels:{font:{size:11},padding:16}}}
+    }
+  });
+  initChart('chartBar', {
+    type:'bar',
+    data:{
+      labels:['海外薪酬核算\n635h','人力成本报表\n272h','系统运维\n250h','国内薪酬结算\n220h','数据看板\n215h','劳务报账\n151.5h','社保税费\n129.5h','考勤管理\n120h','招聘入职\n110h','数据支持\n49.6h'],
+      datasets:[{data:[635,272,250,220,215,151.5,129.5,120,110,49.6],backgroundColor:['#e53e3e','#dd6b20','#d69e2e','#38a169','#319795','#2b6cb0','#805ad5','#d53f8c','#3182ce','#718096'],borderRadius:4}]
+    },
+    options:{indexAxis:'y',responsive:true,maintainAspectRatio:true,
+      plugins:{legend:{display:false}},
+      scales:{x:{title:{display:true,text:'小时/月',font:{size:11}}}}
+    }
+  });
+  initChart('chartAiDonut', {
+    type:'doughnut',
+    data:{
+      labels:['✅ 高度可行 (60%)','⚠️ 部分可行 (29%)','❌ 不可行 (11%)'],
+      datasets:[{data:[60,29,11],backgroundColor:['#38a169','#d69e2e','#e53e3e'],borderColor:'#fff',borderWidth:3}]
+    },
+    options:{responsive:true,maintainAspectRatio:true,
+      plugins:{legend:{position:'bottom',labels:{font:{size:11},padding:16}}}
+    }
+  });
+  initChart('chartAiStacked', {
+    type:'bar',
+    data:{
+      labels:['数据处理','报表生成','账单核对','考勤核算','系统操作','物理操作','沟通协调'],
+      datasets:[
+        {label:'✅ 高度可行',data:[90,95,80,70,20,5,10],backgroundColor:'#38a169'},
+        {label:'⚠️ 部分可行',data:[8,4,15,25,60,15,40],backgroundColor:'#d69e2e'},
+        {label:'❌ 不可行',data:[2,1,5,5,20,80,50],backgroundColor:'#e53e3e'}
+      ]
+    },
+    options:{responsive:true,maintainAspectRatio:true,scales:{x:{stacked:true},y:{stacked:true,title:{display:true,text:'占比 %',font:{size:11}}}},
+      plugins:{legend:{position:'bottom',labels:{font:{size:10},boxWidth:12}}}
+    }
+  });
+  initChart('chartAiDonut2', {
+    type:'doughnut',
+    data:{
+      labels:['✅ 高度可行 (60%)','⚠️ 部分可行 (29%)','❌ 不可行 (11%)'],
+      datasets:[{data:[60,29,11],backgroundColor:['#38a169','#d69e2e','#e53e3e'],borderColor:'#fff',borderWidth:3}]
+    },
+    options:{responsive:true,maintainAspectRatio:true,
+      plugins:{legend:{position:'bottom',labels:{font:{size:11},padding:16}}}
+    }
+  });
+  initChart('chartAiNature', {
+    type:'bar',
+    data:{
+      labels:['数据→数据','数据+人工判断','物理/沟通为主'],
+      datasets:[
+        {label:'✅ 高度可行',data:[90,30,2],backgroundColor:'#38a169'},
+        {label:'⚠️ 部分可行',data:[8,65,25],backgroundColor:'#d69e2e'},
+        {label:'❌ 不可行',data:[2,5,73],backgroundColor:'#e53e3e'}
+      ]
+    },
+    options:{responsive:true,maintainAspectRatio:true,scales:{x:{stacked:true},y:{stacked:true,max:100,title:{display:true,text:'占比 %',font:{size:11}}}},
+      plugins:{legend:{position:'bottom',labels:{font:{size:10},boxWidth:12}}}
+    }
+  });
+}
+
+// Initial load
+setTimeout(initVisibleCharts,200);
+</script>
+
+</body>
+</html>
